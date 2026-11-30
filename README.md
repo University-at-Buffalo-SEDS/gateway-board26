@@ -75,6 +75,9 @@ was reduced from 75,776 bytes in the October 2026 allocator admission change
 STM32G491 limit; the `.ioc` now matches the header. The separate large-allocation
 emergency pool remains 16 KiB. Qualification retains the 1 KiB minimum normal-pool
 reserve rather than accepting near-exhaustion as a passing result.
+Simulator test images (`SEDS_FIRMWARE_SIM_TEST`) carry extra probe RAM, so
+they build the application pool 1 KiB smaller (`SIM_TEST_APP_POOL_RESERVE`,
+in a user-code block of `app_azure_rtos_config.h`); flight images keep 65,408.
 
 The top-level CMake project is board-owned and reconnects generated STM32
 sources with SEDSNet, LaunchCore, its generated linker scripts, persistence, and
