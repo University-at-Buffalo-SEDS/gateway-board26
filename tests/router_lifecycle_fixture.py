@@ -74,7 +74,7 @@ def assemble(root):
                  'GATEWAY_SIDE_TRANSPORT_TEMPLATES', 'TELEMETRY_ROUTER_RETRY_MS',
                  'CAN_TX_FRAGMENT_PAYLOAD_BYTES', 'CAN_TX_ALIGNED_FRAME_BYTES',
                  'CAN_LINK_FRAME_BYTES', 'CAN_LINK_MAX_PACKET',
-                 'TELEMETRY_UART_MAX_PAYLOAD')
+                 'TELEMETRY_UART_MAX_PAYLOAD', 'BOARD_CAN_NOMINAL_BIT_RATE')
     inputs = [source]
     for header in ('can_link.h', 'can_tx_queue.h', 'telemetry_uart.h'):
         path = root / 'Core/Inc' / header
@@ -85,6 +85,12 @@ def assemble(root):
             match = re.search(r'(?m)^#define ' + name + r'\s+([^\n]+)', text)
             if match:
                 declarations += ['#undef ' + name, '#define ' + name + ' ' + match[1]]
+    # SEDSnet 9 link estimates declared where the sides are created.
+    for header in ('sedsnet_link_estimate.h', 'rf_sedsnet_links.h'):
+        if (root / 'Core/Inc' / header).is_file():
+            declarations.append('#include "' + header + '"')
+    # A CMake compile definition (CMakeLists.txt) in the firmware build.
+    declarations.append('#ifndef GATEWAY_PICO_UART_BAUD_RATE\n#define GATEWAY_PICO_UART_BAUD_RATE 1000000U\n#endif')
     program = program.replace('@@BOARD_DECLARATIONS@@', '\n'.join(declarations))
     if '@@STARTUP_RETRY_LOOP@@' in program:
         text = masked(source)

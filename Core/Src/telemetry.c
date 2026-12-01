@@ -1,4 +1,8 @@
 #include "board_clock_us.h"
+#include "sedsnet_link_estimate.h"
+/* CAN nominal bit rate: PCLK1 170 MHz / prescaler 2 / (1 + 19 + 4) tq: the fill CAN-FD bus,
+ * frames without bit-rate switch (main.c MX_FDCAN2_Init). */
+#define BOARD_CAN_NOMINAL_BIT_RATE 3541666U
 #include "can_tx_queue.h"
 #include "board_commissioning.h"
 
@@ -1145,6 +1149,13 @@ static SedsResult init_telemetry_router_locked(void) {
     printf("Error: failed to add CAN side: %ld\r\n", (long)g_can_side_id);
     g_can_side_id = -1;
   }
+  if (g_can_side_id >= 0) {
+    /* SEDSnet 9 path scheduling: the CAN link's rate and one-way latency
+     * (sedsnet_link_estimate.h); measurement refines both. */
+    (void)seds_router_set_side_link_estimate(
+        r, g_can_side_id, SEDSNET_LINK_CAN_FD_RATE_BPS(BOARD_CAN_NOMINAL_BIT_RATE),
+        SEDSNET_LINK_CAN_LATENCY_US);
+  }
 
   /* Pico-Fi's polled transport owns delivery on this constrained hop. Enabling
    * SEDSNet hop ACKs here and at GroundStation saturates the UART queue and
@@ -1159,6 +1170,14 @@ static SedsResult init_telemetry_router_locked(void) {
     printf("Error: failed to add UART side: %ld\r\n", (long)uart_side_id);
     telemetry_uart_set_side_id(-1);
   }
+  if (uart_side_id >= 0) {
+    /* SEDSnet 9 path scheduling: GATEWAY_PICO_UART_BAUD_RATE (1 Mbaud) 8N1 to
+     * Pico-Fi, which bridges the frames to the GroundStation over Ethernet:
+     * about 2 ms beyond serialization. */
+    (void)seds_router_set_side_link_estimate(r, uart_side_id,
+                                             SEDSNET_LINK_UART_RATE_BPS(GATEWAY_PICO_UART_BAUD_RATE),
+                                             2000U);
+  }
 
 #ifdef TELEMETRY_BOARD_LINK_UART
   board_link_side_id =
@@ -1167,6 +1186,12 @@ static SedsResult init_telemetry_router_locked(void) {
   if (board_link_side_id < 0) {
     printf("Error: failed to add board-link UART side: %ld\r\n", (long)board_link_side_id);
     g_board_link_side_id = -1;
+  }
+  if (board_link_side_id >= 0) {
+    /* LPUART1 at 209700 baud 8N1 (main.c MX_LPUART1_UART_Init). */
+    (void)seds_router_set_side_link_estimate(r, board_link_side_id,
+                                             SEDSNET_LINK_UART_RATE_BPS(209700U),
+                                             SEDSNET_LINK_UART_LATENCY_US);
   }
 #endif
 
