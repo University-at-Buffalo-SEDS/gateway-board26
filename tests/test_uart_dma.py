@@ -115,12 +115,15 @@ int main(void){
 typedef int HAL_StatusTypeDef;
 typedef struct {void *hdmarx;uint32_t ErrorCode;} UART_HandleTypeDef;
 static struct { UART_HandleTypeDef *huart;uint8_t rx_dma_buf[512];unsigned rx_dma_position,rx_dma_active,rx_dma_start_ok_count,rx_dma_start_busy_count,rx_dma_start_error_count,rx_dma_last_error_code;} g_telemetry_uart;
-static unsigned calls,disabled;
+static unsigned calls,disabled,stops,masked;
 static int result;
+static uint32_t telemetry_uart_irq_save(void){assert(!masked);masked=1;return 0;}
+static void telemetry_uart_irq_restore(uint32_t p){assert(masked && p==0);masked=0;}
+static void telemetry_uart_stop_rx(UART_HandleTypeDef *u){assert(u==g_telemetry_uart.huart && masked && calls==stops);stops++;}
 #ifdef SEDS_FIRMWARE_SIM_TEST
 static unsigned g_sim_uart_rx_start_fail,g_sim_uart_rx_start_ok;
 #endif
-static int HAL_UARTEx_ReceiveToIdle_DMA(UART_HandleTypeDef *u,uint8_t *p,unsigned n){assert(u==g_telemetry_uart.huart && p==g_telemetry_uart.rx_dma_buf && n==512);calls++;return result;}
+static int HAL_UARTEx_ReceiveToIdle_DMA(UART_HandleTypeDef *u,uint8_t *p,unsigned n){assert(u==g_telemetry_uart.huart && p==g_telemetry_uart.rx_dma_buf && n==512);assert(masked && stops==calls+1);calls++;return result;}
 '''+body+r'''
 int main(void){
  assert(telemetry_uart_start_rx_dma()==HAL_ERROR && calls==0);
@@ -133,6 +136,7 @@ int main(void){
 #ifdef SEDS_FIRMWARE_SIM_TEST
  assert(g_sim_uart_rx_start_ok==1 && g_sim_uart_rx_start_fail==1);
 #endif
+ assert(!masked && stops==3);
 }
 '''
   with tempfile.TemporaryDirectory() as d:
@@ -140,4 +144,59 @@ int main(void){
    for flags in [[],['-DSEDS_FIRMWARE_SIM_TEST=1']]:
     subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror',*flags,str(p/'start.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True)
+
+ def test_error_callback_defers_the_restart_to_the_thread(self):
+  # An overrun taken inside HAL_UARTEx_ReceiveToIdle_DMA (after the channel
+  # started, before DMAR) used to restart reception from the callback; the
+  # nested start found the channel locked and failed. The callback now only
+  # stops; the thread restarts and counts a failure once per error.
+  source=(ROOT/'Core/Src/telemetry_uart.c').read_text()
+  def between(first,last):
+   start=source.index(first);return source[start:source.index(last,start)]
+  handler=between('void telemetry_uart_handle_error(','\nvoid HAL_UARTEx_RxEventCallback')
+  service=between('static void telemetry_uart_service_rx_restart(void) {','\n}\n')+'\n}\n'
+  import re
+  statements=re.sub(r'/\*.*?\*/','',handler,flags=re.S)
+  self.assertNotIn('start_rx_dma',statements)
+  self.assertNotIn('AbortReceive',statements)
+  code=r'''#include <stdint.h>
+#include <stddef.h>
+#include <assert.h>
+#define HAL_OK 0
+#define HAL_BUSY 1
+#define HAL_UART_ERROR_DMA 0x10U
+typedef int HAL_StatusTypeDef;
+typedef struct {int Instance;uint32_t ErrorCode;} UART_HandleTypeDef;
+static UART_HandleTypeDef uart={1,0},other={2,0};
+static struct {UART_HandleTypeDef *huart;volatile uint8_t rx_dma_active,rx_restart_pending,tx_error;
+ struct {uint32_t rx_hw_error_count;} stats;uint32_t rx_restart_error_count,rx_dma_last_error_code;} g_telemetry_uart;
+static uint32_t g_gateway_uart_rx_hw_errors,g_gateway_uart_rx_restarts_failed;
+static unsigned starts;static HAL_StatusTypeDef result;
+static HAL_StatusTypeDef telemetry_uart_start_rx_dma(void){starts++;if(result==HAL_OK)g_telemetry_uart.rx_dma_active=1;return result;}
+'''+handler+service+r'''
+int main(void){
+ g_telemetry_uart.huart=&uart;g_telemetry_uart.rx_dma_active=1;
+ telemetry_uart_handle_error(&other);assert(g_telemetry_uart.rx_dma_active && !g_gateway_uart_rx_hw_errors);
+ uart.ErrorCode=8;telemetry_uart_handle_error(&uart);
+ assert(!starts && !g_telemetry_uart.rx_dma_active && g_telemetry_uart.rx_restart_pending==1);
+ assert(g_gateway_uart_rx_hw_errors==1 && g_telemetry_uart.rx_dma_last_error_code==8 && !g_telemetry_uart.tx_error);
+ result=HAL_BUSY;
+ for(unsigned i=0;i<3;i++)telemetry_uart_service_rx_restart();
+ assert(starts==3 && g_gateway_uart_rx_restarts_failed==1 && g_telemetry_uart.rx_restart_error_count==1);
+ result=HAL_OK;telemetry_uart_service_rx_restart();
+ assert(starts==4 && g_telemetry_uart.rx_dma_active && !g_telemetry_uart.rx_restart_pending);
+ telemetry_uart_service_rx_restart();assert(starts==4);
+ // A restart that succeeds first time counts no failure.
+ telemetry_uart_handle_error(&uart);telemetry_uart_service_rx_restart();
+ assert(starts==5 && g_gateway_uart_rx_restarts_failed==1 && g_gateway_uart_rx_hw_errors==2);
+ // Initial start failures (no error pending) are not restart failures.
+ g_telemetry_uart.rx_dma_active=0;result=HAL_BUSY;telemetry_uart_service_rx_restart();
+ assert(starts==6 && g_gateway_uart_rx_restarts_failed==1);
+ uart.ErrorCode=HAL_UART_ERROR_DMA;telemetry_uart_handle_error(&uart);assert(g_telemetry_uart.tx_error);
+}
+'''
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);(p/'restart.c').write_text(code)
+   subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror',str(p/'restart.c'),'-o',str(p/'test')],check=True)
+   subprocess.run([str(p/'test')],check=True)
 if __name__=='__main__':unittest.main()

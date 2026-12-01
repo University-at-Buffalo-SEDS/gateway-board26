@@ -67,7 +67,11 @@ typedef struct {
   uint32_t tx_started_ms;
 
   uint32_t tx_frame_count;
-  uint8_t rx_dma_active;
+  /* Written by the error interrupt, read and restarted by the thread. */
+  volatile uint8_t rx_dma_active;
+  /* An error ended reception; telemetry_uart_process() restarts it. 1: not
+   * yet attempted, 2: a restart failed and was counted; retried each poll. */
+  volatile uint8_t rx_restart_pending;
   uint32_t rx_dma_start_ok_count;
   uint32_t rx_dma_start_busy_count;
   uint32_t rx_dma_start_error_count;
@@ -137,6 +141,21 @@ static void telemetry_uart_dispatch_data_payload(const uint8_t *payload,
 static void telemetry_uart_rx_push_byte(uint8_t byte);
 static void telemetry_uart_reset_rx(void);
 
+/* End any reception, including a DMA channel the HAL left running.
+ * HAL_UART_AbortReceive aborts the RX DMA channel only while DMAR is set. An
+ * error interrupt taken inside HAL_UARTEx_ReceiveToIdle_DMA, after it started
+ * the channel but before it set DMAR, ends the reception as a non-DMA error:
+ * the channel stays enabled and locked, and every later start returns BUSY.
+ * AbortReceive also flushes RDR and clears the error flags. */
+static void telemetry_uart_stop_rx(UART_HandleTypeDef *huart) {
+  (void)HAL_UART_AbortReceive(huart);
+  if (huart->hdmarx != NULL && huart->hdmarx->State == HAL_DMA_STATE_BUSY) {
+    (void)HAL_DMA_Abort(huart->hdmarx);
+  }
+}
+
+/* Thread context only (initialisation and telemetry_uart_process()), never
+ * from a UART or DMA callback. */
 static HAL_StatusTypeDef telemetry_uart_start_rx_dma(void) {
   HAL_StatusTypeDef status;
 
@@ -147,6 +166,15 @@ static HAL_StatusTypeDef telemetry_uart_start_rx_dma(void) {
     return HAL_ERROR;
   }
 
+  /* Bytes that arrived while reception was stopped (before the first start,
+   * or since an error) sit in RDR with an overrun flagged behind them. Flush
+   * them and arm with interrupts masked: HAL_UARTEx_ReceiveToIdle_DMA enables
+   * the error interrupt before DMAR, and an overrun taken between the two is
+   * handled as a non-DMA error that leaves the started channel running. With
+   * DMAR set first, an error still pending afterwards takes the HAL's DMA
+   * path, which aborts the channel before the error callback. */
+  const uint32_t primask = telemetry_uart_irq_save();
+  telemetry_uart_stop_rx(g_telemetry_uart.huart);
   __HAL_UART_CLEAR_FLAG(g_telemetry_uart.huart,
                         UART_CLEAR_PEF | UART_CLEAR_FEF | UART_CLEAR_NEF |
                             UART_CLEAR_OREF | UART_CLEAR_IDLEF);
@@ -170,8 +198,24 @@ static HAL_StatusTypeDef telemetry_uart_start_rx_dma(void) {
       g_telemetry_uart.rx_dma_start_error_count++;
     }
   }
+  telemetry_uart_irq_restore(primask);
 
   return status;
+}
+
+/* Restart reception the error callback ended. A failed restart is counted
+ * once per error and retried on every poll. */
+static void telemetry_uart_service_rx_restart(void) {
+  if (g_telemetry_uart.rx_dma_active != 0U) return;
+  const HAL_StatusTypeDef status = telemetry_uart_start_rx_dma();
+  if (g_telemetry_uart.rx_restart_pending == 0U) return;
+  if (status == HAL_OK) {
+    g_telemetry_uart.rx_restart_pending = 0U;
+  } else if (g_telemetry_uart.rx_restart_pending == 1U) {
+    g_telemetry_uart.rx_restart_pending = 2U;
+    g_telemetry_uart.rx_restart_error_count++;
+    g_gateway_uart_rx_restarts_failed++;
+  }
 }
 
 static void telemetry_uart_rx_ring_push_isr(const uint8_t *data, uint16_t len) {
@@ -727,7 +771,7 @@ void telemetry_uart_process(void) {
       ++serviced;
     }
   }
-  if (g_telemetry_uart.rx_dma_active == 0U) (void)telemetry_uart_start_rx_dma();
+  telemetry_uart_service_rx_restart();
   telemetry_uart_flush_tx_queue();
 }
 
@@ -876,12 +920,12 @@ void telemetry_uart_handle_error(UART_HandleTypeDef *huart) {
   g_telemetry_uart.stats.rx_hw_error_count++;
   g_gateway_uart_rx_hw_errors++;
   g_telemetry_uart.rx_dma_last_error_code = huart->ErrorCode;
-  (void)HAL_UART_AbortReceive(huart);
-  if (telemetry_uart_start_rx_dma() != HAL_OK) {
-    g_telemetry_uart.rx_dma_active = 0U;
-    g_telemetry_uart.rx_restart_error_count++;
-    g_gateway_uart_rx_restarts_failed++;
-  }
+  /* Never restart here: this callback can interrupt a start in progress (see
+   * telemetry_uart_start_rx_dma), and a restart nested in it found the DMA
+   * channel still locked. The thread stops what is left of the reception and
+   * starts it again on its next poll. */
+  g_telemetry_uart.rx_dma_active = 0U;
+  g_telemetry_uart.rx_restart_pending = 1U;
 }
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {

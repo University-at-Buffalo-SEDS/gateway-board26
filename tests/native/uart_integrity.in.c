@@ -30,6 +30,7 @@ static void telemetry_uart_irq_restore(uint32_t n){mask=n;}
 static uint32_t HAL_GetTick(void){return tick;}
 static void HAL_GPIO_WritePin(unsigned a,unsigned b,unsigned c){assert(a==1&&b==2&&c==0);}
 static void telemetry_uart_start_rx_dma(void){++restarts;g_telemetry_uart.rx_dma_active=1;}
+static void telemetry_uart_service_rx_restart(void){if(!g_telemetry_uart.rx_dma_active)telemetry_uart_start_rx_dma();}
 static void telemetry_uart_flush_tx_queue(void){++flushes;}
 static void telemetry_uart_process_rx_byte(uint8_t byte){(void)byte;++opaque_bytes;}
 static uint32_t reference(uint32_t state,const uint8_t *p,size_t n){for(size_t i=0;i<n;++i){state^=p[i];for(unsigned b=0;b<8;++b)state=(state>>1)^(0xedb88320U&(0U-(state&1U)));}return state;}
