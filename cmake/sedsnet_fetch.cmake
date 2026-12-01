@@ -10,8 +10,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
              "${CMAKE_SOURCE_DIR}/third_party/embedded-crc32fast/Cargo.toml"
              "${CMAKE_SOURCE_DIR}/third_party/embedded-crc32fast/src/lib.rs")
 
-set(SEDSNET_FORCE_RELEASE ON CACHE BOOL
-    "Build SEDSNet in release mode for embedded firmware" FORCE)
+include("${CMAKE_CURRENT_LIST_DIR}/sedsnet_profile.cmake")
 set(SEDSNET_EMBEDDED_BUILD ON CACHE BOOL "Build SEDSNet for an embedded target" FORCE)
 set(SEDSNET_ENABLE_CRYPTOGRAPHY OFF CACHE BOOL
     "Keep the current unencrypted embedded transport" FORCE)
