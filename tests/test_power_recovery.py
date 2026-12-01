@@ -93,7 +93,8 @@ static int LTC2990_Init(LTC2990_Handle_t *h, int *bus, uint8_t addr, LTC2990_ROL
     if (!present) i2c_error = HAL_I2C_ERROR_AF; /* absent: address NACK */
     return present ? 0 : -1;
 }
-static int log_error_asynchronous(const char *m) { (void)m; logs++; return 0; }
+/* Init failures are staged for the telemetry worker to log. */
+static void telemetry_ltc2990_note_init_failed(uint8_t voltage_monitor) { (void)voltage_monitor; logs++; }
 static void telemetry_ltc2990_update_voltage(LTC2990_Handle_t *h) { (void)h; i2c_error = 0; }
 static void telemetry_ltc2990_update_current(LTC2990_Handle_t *h) { (void)h; i2c_error = 0; }
 """ + block + r"""

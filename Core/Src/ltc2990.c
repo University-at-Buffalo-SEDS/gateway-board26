@@ -238,24 +238,51 @@ int8_t LTC2990_Write_Register(LTC2990_Handle_t *h, uint8_t reg, uint8_t data)
     return (st == HAL_OK) ? 0 : 1;
 }
 
+#if defined(TELEMETRY_ENABLED) && \
+    (!defined(GATEWAY_LOADGEN_FPS) || defined(GATEWAY_LOADGEN_OWN_TELEMETRY))
+/* Load-generator images run without a GroundStation, so nothing would
+ * acknowledge these reliable packets; only the GS-unreachable scenario
+ * keeps them. See docs/throughput.md. */
+#define LTC2990_PUBLISH 1
+#endif
+
+/* The acquisition thread (4 KiB stack) never enters the router. A publish
+ * that finds the TX queue over budget runs SEDSnet's queue eviction, whose
+ * own frame is about 2.2 KB; the whole path needs about 4.9 KB of stack. The
+ * acquisition thread only stages the latest value of each measurement (and
+ * init failures) here; the telemetry worker publishes them
+ * (telemetry_ltc2990_publish_pending), as on PowerBoard26. A newer sample
+ * replaces an unsent one instead of building a backlog. */
+#define LTC2990_PENDING_VOLTAGE 1U
+#define LTC2990_PENDING_CURRENT 2U
+#define LTC2990_PENDING_VOLTAGE_INIT_FAILED 4U
+#define LTC2990_PENDING_CURRENT_INIT_FAILED 8U
+static volatile uint32_t pending_reports;
+static float pending_voltage, pending_current;
+
+static void ltc2990_stage(uint32_t bit, float value)
+{
+    const uint32_t saved = __get_PRIMASK();
+    __disable_irq();
+    if (bit == LTC2990_PENDING_VOLTAGE) pending_voltage = value;
+    else if (bit == LTC2990_PENDING_CURRENT) pending_current = value;
+    pending_reports |= bit;
+    __set_PRIMASK(saved);
+}
+
+void telemetry_ltc2990_note_init_failed(uint8_t voltage_monitor)
+{
+    ltc2990_stage(voltage_monitor ? LTC2990_PENDING_VOLTAGE_INIT_FAILED
+                                  : LTC2990_PENDING_CURRENT_INIT_FAILED, 0.0f);
+}
+
 void telemetry_ltc2990_update_voltage(LTC2990_Handle_t *ltc2990_handle) {
     float voltages[4] = {0, 0, 0, 0};
     LTC2990_Step(ltc2990_handle);
     LTC2990_Get_Voltage(ltc2990_handle, voltages);
     float voltage = (voltages[0] * VBATT_DIVIDER_GAIN) - VBATT_OFFSET_V;
     if (!isfinite(voltage)) return;
-
-
-#if defined(TELEMETRY_ENABLED) && \
-    (!defined(GATEWAY_LOADGEN_FPS) || defined(GATEWAY_LOADGEN_OWN_TELEMETRY))
-    /* Load-generator images run without a GroundStation, so nothing would
-     * acknowledge these reliable packets; only the GS-unreachable scenario
-     * keeps them. See docs/throughput.md. */
-    SedsResult res = log_telemetry_asynchronous(SEDS_DT_BATTERY_VOLTAGE, &voltage, 1, sizeof(float));
-    if (res != SEDS_OK) {
-        g_power_telemetry_drops++;
-    }
-#endif
+    ltc2990_stage(LTC2990_PENDING_VOLTAGE, voltage);
 }
 
 
@@ -268,16 +295,35 @@ void telemetry_ltc2990_update_current(LTC2990_Handle_t *ltc2990_handle) {
     if (!isfinite(current_value)) {
         return;
     }
+    ltc2990_stage(LTC2990_PENDING_CURRENT, current_value);
+}
 
-
-#if defined(TELEMETRY_ENABLED) && \
-    (!defined(GATEWAY_LOADGEN_FPS) || defined(GATEWAY_LOADGEN_OWN_TELEMETRY))
-    /* Load-generator images run without a GroundStation, so nothing would
-     * acknowledge these reliable packets; only the GS-unreachable scenario
-     * keeps them. See docs/throughput.md. */
-    SedsResult res = log_telemetry_asynchronous(SEDS_DT_BATTERY_CURRENT, &current_value, 1, sizeof(float));
-    if (res != SEDS_OK) {
+/* Called only by the telemetry worker. The short critical section protects
+ * the snapshot; no router call runs with IRQs masked. */
+void telemetry_ltc2990_publish_pending(void)
+{
+    if (pending_reports == 0U) return;
+    const uint32_t saved = __get_PRIMASK();
+    __disable_irq();
+    const uint32_t reports = pending_reports;
+    const float voltage = pending_voltage, current = pending_current;
+    pending_reports = 0U;
+    __set_PRIMASK(saved);
+#ifdef TELEMETRY_ENABLED
+    if ((reports & LTC2990_PENDING_VOLTAGE_INIT_FAILED) != 0U)
+        (void)log_error_asynchronous("LTC2990 voltage init failed");
+    if ((reports & LTC2990_PENDING_CURRENT_INIT_FAILED) != 0U)
+        (void)log_error_asynchronous("LTC2990 current init failed");
+#endif
+#ifdef LTC2990_PUBLISH
+    if ((reports & LTC2990_PENDING_VOLTAGE) != 0U &&
+        log_telemetry_asynchronous(SEDS_DT_BATTERY_VOLTAGE, &voltage, 1, sizeof(float)) != SEDS_OK)
         g_power_telemetry_drops++;
-    }
+    if ((reports & LTC2990_PENDING_CURRENT) != 0U &&
+        log_telemetry_asynchronous(SEDS_DT_BATTERY_CURRENT, &current, 1, sizeof(float)) != SEDS_OK)
+        g_power_telemetry_drops++;
+#else
+    (void)voltage;
+    (void)current;
 #endif
 }

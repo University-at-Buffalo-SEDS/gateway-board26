@@ -86,6 +86,7 @@
       {"name": "uart_tx_pending", "symbol": "g_gateway_uart_tx_pending", "maximum": 18},
       {"name": "pool_available", "symbol": "g_telemetry_pool_available", "max_end_drop": 2048},
       {"name": "telemetry_stack_remaining", "symbol": "g_telemetry_stack_remaining", "minimum": 1536},
+      {"name": "data_acq_stack_remaining", "symbol": "g_data_acq_stack_remaining", "minimum": 1024},
       {"name": "pool_low_water", "symbol": "g_telemetry_pool_low_water", "minimum": 1024},
       {"name": "emergency_pool_available", "symbol": "g_telemetry_emergency_pool_available"},
       {"name": "alloc_emergency_recoveries", "symbol": "g_telemetry_alloc_emergency_recoveries"},

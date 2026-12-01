@@ -97,4 +97,10 @@ extern void CDC_Transmit_Print(const char *format, ...);
 void telemetry_ltc2990_update_voltage(LTC2990_Handle_t *ltc2990_handle);
 
 void telemetry_ltc2990_update_current(LTC2990_Handle_t *ltc2990_handle);
+
+/* Acquisition thread: stage an init failure for the telemetry worker to log. */
+void telemetry_ltc2990_note_init_failed(uint8_t voltage_monitor);
+
+/* Telemetry worker only: publish the staged measurements and failures. */
+void telemetry_ltc2990_publish_pending(void);
 #endif 

@@ -44,6 +44,9 @@ class QualificationContractTests(unittest.TestCase):
         # The linked full-system profile has a stable 1,984-byte low-water mark.
         # Guard below that observed value while retaining 1.5 KiB of headroom.
         self.assertEqual(probes["telemetry_stack_remaining"]["minimum"], 1536)
+        # The acquisition thread never enters the router (LTC2990 values are
+        # published by the telemetry worker); keep 1 KiB of its 4 KiB unused.
+        self.assertEqual(probes["data_acq_stack_remaining"]["minimum"], 1024)
 
     def test_gateway_transports_v4_topology_packets_and_recovers_can(self):
         root = Path(build.__file__).resolve().parent

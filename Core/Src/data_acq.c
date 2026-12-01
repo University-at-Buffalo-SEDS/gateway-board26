@@ -119,9 +119,7 @@ static void data_acq_ltc2990_init(uint32_t which, int log)
                 ? 1U
                 : 0U;
         if (ltc2990_voltage_ready == 0U && log) {
-#ifdef TELEMETRY_ENABLED
-            (void)log_error_asynchronous("LTC2990 voltage init failed");
-#endif
+            telemetry_ltc2990_note_init_failed(1U);
         }
     }
 
@@ -131,9 +129,7 @@ static void data_acq_ltc2990_init(uint32_t which, int log)
                 ? 1U
                 : 0U;
         if (ltc2990_current_ready == 0U && log) {
-#ifdef TELEMETRY_ENABLED
-            (void)log_error_asynchronous("LTC2990 current init failed");
-#endif
+            telemetry_ltc2990_note_init_failed(0U);
         }
     }
     g_power_ltc2990_present = data_acq_ready_mask();

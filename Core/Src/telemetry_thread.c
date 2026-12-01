@@ -7,6 +7,7 @@
 #include "can_bus.h"
 #include "gateway_cycle_profile.h"
 #include "gateway_loadgen.h"
+#include "ltc2990.h"
 #include "main.h"
 #include "telemetry.h"
 #include "ota_stream.h"
@@ -117,6 +118,10 @@ static void telemetry_service_queues(uint8_t transmit_only)
 }
 
 volatile uint32_t g_telemetry_stack_remaining = TELEMETRY_THREAD_STACK_SIZE;
+/* Unused bytes at the deepest point the acquisition thread's stack has
+ * reached (ThreadX fills new stacks with 0xEF). Stack checking is off in the
+ * firmware, so the simulator qualifies this low-water mark instead. */
+volatile uint32_t g_data_acq_stack_remaining = UINT32_MAX;
 volatile uint32_t g_gateway_telemetry_loop_count = 0U;
 /* Milliseconds accumulated in UART, CAN, queues, discovery, time, OTA, sleep. */
 volatile uint32_t g_gateway_service_ms[7];
@@ -156,6 +161,22 @@ static void sample_telemetry_stack(void)
         (uintptr_t)telemetry_thread.tx_thread_stack_start);
     if (remaining < g_telemetry_stack_remaining)
         g_telemetry_stack_remaining = remaining;
+
+    const volatile uint32_t *const acq_start =
+        (const volatile uint32_t *)data_acq_thread.tx_thread_stack_start;
+    const volatile uint32_t *const acq_end =
+        (const volatile uint32_t *)data_acq_thread.tx_thread_stack_end;
+    static const volatile uint32_t *acq_high_water;
+    if (acq_start == NULL || acq_end == NULL || acq_start >= acq_end) return;
+    if (acq_high_water == NULL || acq_high_water < acq_start || acq_high_water > acq_end) {
+        acq_high_water = acq_start;
+        while (acq_high_water < acq_end && *acq_high_water == 0xEFEFEFEFUL) ++acq_high_water;
+    } else {
+        while (acq_high_water > acq_start && acq_high_water[-1] != 0xEFEFEFEFUL) --acq_high_water;
+    }
+    const uint32_t acq_remaining = (uint32_t)((uintptr_t)acq_high_water - (uintptr_t)acq_start);
+    if (acq_remaining < g_data_acq_stack_remaining)
+        g_data_acq_stack_remaining = acq_remaining;
 }
 
 void telemetry_thread_entry(ULONG initial_input)
@@ -243,6 +264,9 @@ void telemetry_thread_entry(ULONG initial_input)
         board_link_uart_process();
 #endif
         telemetry_hil_capture_requested_snapshot();
+        /* LTC2990 values staged by the acquisition thread, published here
+         * on the worker's stack (see ltc2990.c). */
+        telemetry_ltc2990_publish_pending();
         sample_telemetry_stack();
         SERVICE(6, telemetry_wait_for_activity());
     }

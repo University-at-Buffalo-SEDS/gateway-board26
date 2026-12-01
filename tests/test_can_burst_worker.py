@@ -87,6 +87,7 @@ static void ota_stream_poll(void) {
     assert(!needs_maintenance_drain);
 }
 static void telemetry_hil_capture_requested_snapshot(void) {}
+static void telemetry_ltc2990_publish_pending(void) {}
 static void sample_telemetry_stack(void) {}
 static void tx_thread_sleep(unsigned n) {
     assert(n == 1);
