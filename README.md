@@ -8,10 +8,17 @@ discovery and learned subscriptions own routing, so application data is not
 manually fanned out.
 
 CMake tracks SEDSNet `main`, using the existing on-disk source when offline,
-and fetches SEDS LaunchCore v1.0.0 without submodules. See
+and fetches SEDS LaunchCore 3.0 (pinned commit) without submodules. See
 [SEDSnet source selection](docs/sedsnet-source.md).
 LaunchCore derives linker scripts and the boot/OTA layout from
 `Bootloader/board_config.h`.
+
+The bootloader is a LaunchCore 3.0 signing bootloader: it runs only images
+signed with the team key (`keys/seds-signing.pub`), so `./build.py build`
+signs the image and asks for the key passphrase; `--no-sign` builds a bench
+bootloader instead. The 32 KiB bootloader region moved slot A to `0x08008000`:
+boards on the old layout need one wired factory flash. See
+[docs/launchcore-security.md](docs/launchcore-security.md).
 
 ## Build and validate
 
