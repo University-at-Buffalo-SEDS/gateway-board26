@@ -79,7 +79,7 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     GATEWAY_PICO_UART_BAUD_RATE=${GATEWAY_PICO_UART_BAUD_RATE}U)
 
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
-    USER_VECT_TAB_ADDRESS VECT_TAB_OFFSET=0x00004200U
+    USER_VECT_TAB_ADDRESS VECT_TAB_OFFSET=0x00008200U
     FIRMWARE_USB_DEBUG_ENABLED=$<IF:$<CONFIG:Debug>,1,0>)
 target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
     -T "${CMAKE_SOURCE_DIR}/STM32G491XX_FLASH.ld")
@@ -95,7 +95,7 @@ set_source_files_properties(
 # The Cortex-M4 assembly does not include tx_user.h, so set this on ThreadX.
 target_compile_definitions(ThreadX PRIVATE TX_ENABLE_WFI)
 target_compile_definitions(STM32_Drivers PRIVATE
-    USER_VECT_TAB_ADDRESS VECT_TAB_OFFSET=0x00004200U)
+    USER_VECT_TAB_ADDRESS VECT_TAB_OFFSET=0x00008200U)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -274,8 +274,8 @@ set(LAUNCHCORE_STARTUP_SOURCE "${CMAKE_SOURCE_DIR}/startup_stm32g491xx.s")
 set(LAUNCHCORE_FLASH_SOURCES
     "${CMAKE_SOURCE_DIR}/Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_flash.c"
     "${CMAKE_SOURCE_DIR}/Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_flash_ex.c")
-set(LAUNCHCORE_APP_SLOT_BASE 0x08004000)
-set(LAUNCHCORE_APP_VECTOR_TABLE 0x08004200)
+set(LAUNCHCORE_APP_SLOT_BASE 0x08008000)
+set(LAUNCHCORE_APP_VECTOR_TABLE 0x08008200)
 set(LAUNCHCORE_METADATA0_BASE 0x0807E000)
 set(LAUNCHCORE_DELTA_SIZE 0x00002000)
 include(cmake/launchcore_stm32.cmake)
