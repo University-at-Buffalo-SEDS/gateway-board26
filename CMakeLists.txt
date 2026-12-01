@@ -212,6 +212,9 @@ set(SEDSNET_MAX_STACK_PAYLOAD "32" CACHE STRING "" FORCE)
 set(SEDSNET_MAX_QUEUE_BUDGET "16384" CACHE STRING
     "Bound SEDSNet queues below the Gateway shared ThreadX pool reserve" FORCE)
 set(SEDSNET_MAX_RECENT_RX_IDS "16" CACHE STRING "" FORCE)
+# SEDSnet 10 per-source anti-replay window: the gateway receives and
+# relays DAQ's ~100 frames/s (1024: about 160 frames/s, 168 B per source).
+set(SEDSNET_ENV_RX_REPLAY_WINDOW "1024" CACHE STRING "" FORCE)
 set(SEDSNET_ENV_STARTING_QUEUE_SIZE "2048" CACHE STRING
     "Preallocate useful fixed-capacity Gateway queues while memory is contiguous" FORCE)
 set(SEDSNET_ENV_QUEUE_GROW_STEP "1.0" CACHE STRING
