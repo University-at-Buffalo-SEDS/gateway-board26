@@ -1,0 +1,10 @@
+\begin{tikzpicture}[every node/.append style={font=\sffamily\small},block/.style={minimum width=4.5cm,minimum height=1.35cm}]
+\node[src,block] (a) at (-5.55,0) {I2C2 monitor\\Trigger and wait};
+\node[box,block] (b) at (0,0) {Read fresh registers\\Scale values};
+\node[buff,block] (c) at (5.55,0) {Stage finite value\\Set pending bit};
+\node[box,block] (d) at (5.55,-2.05) {Telemetry takes\\and clears snapshot};
+\node[sinkbox,block] (e) at (0,-2.05) {Router enqueue\\Outside IRQ mask};
+\node[sinkbox,block] (f) at (-5.55,-2.05) {Check return\\Count refusals};
+\draw[lead] (a)--(b);\draw[lead] (b)--(c);\draw[lead] (c)--(d);
+\draw[lead] (d)--(e);\draw[lead] (e)--(f);
+\end{tikzpicture}

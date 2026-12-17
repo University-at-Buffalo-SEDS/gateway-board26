@@ -1,0 +1,10 @@
+\begin{tikzpicture}
+\node[sinkbox,minimum width=3.4cm] (can) at (-5.95,0) {Fill CAN-FD\\FDCAN2};
+\node[box,minimum width=4.9cm] (r) at (0,0) {\textbf{SEDSnet router}\\Discovery and learned routes};
+\node[sinkbox,minimum width=3.4cm] (u) at (5.95,0) {USART2\\Framed DMA};
+\node[src,minimum width=3.4cm] (m) at (-5.95,-2) {Voltage and\\current monitors};
+\node[buff,minimum width=4.9cm] (v) at (0,-2) {Latest readings\\Two pending flags};
+\node[sinkbox,minimum width=3.4cm] (pi) at (5.95,-2) {Pico-Fi\\Bridge session};
+\draw[both] (can)--(r);\draw[both] (r)--(u);\draw[both] (u)--(pi);
+\draw[lead] (m)--(v);\draw[lead] (v)--(r);
+\end{tikzpicture}

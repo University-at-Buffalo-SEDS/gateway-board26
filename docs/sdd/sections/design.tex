@@ -1,0 +1,31 @@
+\sheet{gateway}{Fill system / gateway-board / STM32G491}{Gateway and the Pico-Fi link}
+Gateway attaches two transport sides to the SEDSnet router. One serves the shared fill CAN-FD bus. The other carries packets over USART2 to Pico-Fi at 1,000,000~baud. A route learned on one side lets the router forward traffic from the other. Local power reports enter the same router.
+\fig{gateway}{A packet can move in either direction. Pico-Fi handles the upstream transport. The Gateway UART driver owns the local serial frame boundary.}
+\begin{tbl}{L{36mm}ccY}
+\taskhead
+Telemetry & 5 & 13 & Drain UART and CAN, process SEDSnet receive and transmit queues, service maintenance and publish staged power values. Wait on activity or timeout.\\
+Data acquisition & 6 & 4 & Service two LTC2990s, stage readings and sleep 1000 ticks. Each available device adds conversion and I\textsuperscript{2}C time.\\
+\end{tbl}
+\topic{Why forwarding gets its own worker}
+The UART receiver uses a 512-byte DMA buffer with an eight-block software ring. The board driver defines a four-byte header and a 1024-byte payload limit. It reassembles and checks a frame before handing its packet to the router. The transmit queue separates 16 small slots and two large slots.
+
+The telemetry loop services UART between CAN slices. Its budgets include 2~ms per CAN slice, 8~ms for the CAN pass and a 50~ms gate for maintenance. A call already in progress can overrun a budget. These numbers describe local scheduling and give no end-to-end latency guarantee.
+\topic{Where a frame ends}
+The UART driver hands a complete SEDSnet packet to the local router. A short DMA interrupt can carry part of a frame or bytes from multiple frames. Count accepted packets at the parser, then check the destination route before comparing them with outgoing CAN frames.
+\evidence{\id{telemetry.c}, \id{telemetry_thread.c}, \id{telemetry_uart.c/.h}, \id{data_acq.c} and \id{ltc2990.c}.}
+\sheet{detail}{Gateway Board 26 / Data handling}{Local power on a busy bridge}
+The acquisition worker services two LTC2990 converters on I\textsuperscript{2}C2. It can finish a conversion while the higher-priority worker is processing transit frames. A short critical section separates the two owners.
+\fig{handoff}{The local publisher keeps the latest pending value per stream. The UART and CAN drivers have separate queues.}
+\begin{tbl}{L{37mm}Y}
+\thd{Measurement}&\thd{Processing before publication}\\\midrule
+Voltage & Read four single-ended registers. The first value is multiplied by the resistor-divider gain, then corrected by subtracting 0.07 V.\\
+Current & Read differential results from the V1 and V3 register groups. The telemetry index selects the first channel with positive draw polarity.\\
+Unavailable value & Skip a non-finite result. Monitor presence and initialization failures are tracked separately.\\
+Submission & A newer value replaces an unsent one. Telemetry counts a refused sensor submission in \id{g_power_telemetry_drops}.\\
+\end{tbl}
+\topic{Separating a bus delay from a link delay}
+With both converters available, the 1000-tick loop sleep and two 10 ms waits account for about 1020 ms before other work. The driver checks data validity before using the register values. The shared retry delay grows from one to 32 seconds while monitors remain unavailable.
+
+At 1 Mbaud, an 8N1 character occupies 10 microseconds. A continuous 512-byte burst takes 5.12 ms. This illustrates why the worker revisits UART between CAN slices. Frame parsing, ring occupancy and competing work govern the actual margin.
+\note{Trace check}{If local voltage is missing while transit packets continue, inspect the monitor mask and power submission counter first. Check the UART ring only for traffic that crossed that side.}
+\evidence{\id{ltc2990.c/.h}, \id{data_acq.c}, \id{telemetry_uart.c}, \id{telemetry_thread.c} and \id{docs/gateway-data-loss.md}.}

@@ -1,5 +1,7 @@
 # Gateway Board 26 firmware
 
+**Firmware design** · [SDD (PDF)](docs/gateway-board-SDD.pdf) · [Editable source](docs/sdd/README.md) · [Overleaf ZIP](docs/gateway-board-SDD-Overleaf.zip)
+
 This STM32G491 gateway joins the fill-system CAN-FD network to its Pico-Fi
 transport. The board-facing link is UART and preserves the Pico-Fi frame
 boundary; conversion to the GroundStation-side I2C framing occurs in Pico-Fi

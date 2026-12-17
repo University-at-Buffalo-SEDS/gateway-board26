@@ -1,0 +1,24 @@
+\phantomsection\label{guide}\pdfbookmark[0]{Rates and contents}{reading}
+\eyebrow{Fill system / Firmware reference}
+{\sffamily\bfseries\LARGE Gateway Board 26 at a glance\par}
+Gateway Board 26 routes complete SEDSnet packets between CAN-FD and a framed Pico-Fi UART. Its own voltage and current measurements share the router with forwarded traffic.
+\topic{Timing at a glance}
+\begin{tbl}{L{41mm}L{38mm}Y}
+\thd{Signal or service}&\thd{Nominal timing}&\thd{How to interpret it}\\\midrule
+CAN-FD service & On work & 2 ms per slice and 8 ms per pass, with UART service between slices.\\
+USART2 & 1 Mbaud & Circular DMA receives bytes. Frame boundaries come from the parser.\\
+Maintenance & 50 ms gate & The router continues to service traffic between maintenance passes.\\
+Battery monitors & 1000-tick sleep & Two I\textsuperscript{2}C2 devices. Each conversion adds a 10 ms wait plus bus time.\\
+Missing monitor & 1--32 s delay & A shared retry schedule doubles after failures.\\
+\end{tbl}
+\note{Reading the rates}{Compare packet counts after parsing and routing. One UART DMA completion, one CAN frame and one complete SEDSnet message can represent different amounts of data.}
+\topic{Contents}
+\begin{tbl}{L{38mm}Yr}
+\thd{Section}&\thd{Question}&\thd{Page}\\\midrule
+\nav{gateway}{Router tasks}{How does the bridge share CPU time?}
+\nav{detail}{Battery reports}{How do local readings enter a busy router?}
+\nav{net}{SEDSnet}{Which messages enter or leave the board?}
+\nav{checks}{Diagnostics}{Which counters and tests isolate a gap?}
+\end{tbl}
+ThreadX runs at 1000 ticks/s. Lower priority numbers run first. Stack sizes are allocations. A sleep starts after the preceding work, so a loop can take longer than its sleep.
+\evidence{\id{gateway-board} at \id{9d99cfaee5a5} on \id{dev}. Values are derived from this firmware revision. Hardware timing remains unmeasured.}
