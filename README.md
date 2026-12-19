@@ -10,7 +10,7 @@ discovery and learned subscriptions own routing, so application data is not
 manually fanned out.
 
 CMake tracks SEDSNet `main`, using the existing on-disk source when offline,
-and fetches SEDS LaunchCore 3.3 (pinned commit) without submodules. See
+and fetches SEDS LaunchCore 4.0 (pinned commit) without submodules. See
 [SEDSnet source selection](docs/sedsnet-source.md).
 LaunchCore derives linker scripts and the boot/OTA layout from
 `Bootloader/board_config.h`.
