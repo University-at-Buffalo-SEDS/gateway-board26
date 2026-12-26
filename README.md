@@ -61,9 +61,21 @@ and `stlink-gdbserver` cannot erase and refuse unless you pass
 `--keep-persist`. Pass `--keep-persist` to keep the store, or
 `--erase-persist` to erase it with an app-only flash.
 
+The normal flash workflow writes the complete `.factory.bin` at `0x08000000`.
+Run `./build.py flash --help` for other host programmers. OTA packages use the
+`.seds` extension and select delta or full-image recovery from the BSP layout.
+
+`config/sedsnet.json` is the board-owned schema. `sim/board.json` declares the
+STM32G491 memory limits and UART/CAN/peripheral model. The full test suite adds
+release/OTA builds, long-duration memory probes, framed Pico-Fi traffic, fault
+injection, and linked discovery, synchronization, and bidirectional command/ACK
+validation through the GroundStation path.
+
+
 ### Power loss during a store write
 
-A power loss during a store write does not need that erase. During the boot
+A power loss during a store write does not need the store erase a factory
+flash does. During the boot
 phase (from `persistent_store_boot_begin` until `persistent_store_runtime_start`,
 while MAIN is the only store user) every `persistent_store_init()` first undoes
 a store write that a power loss cut off
@@ -114,17 +126,6 @@ probe, as before; the repair writes only when it finds an interrupted write.
 `tests/test_store_power_loss.py` runs the production store code over the
 LaunchCore journal on a model of this store (4 KiB, two 2 KiB pages, 8-byte double-word programming), cutting power at every
 program unit and erase.
-
-The normal flash workflow writes the complete `.factory.bin` at `0x08000000`.
-Run `./build.py flash --help` for other host programmers. OTA packages use the
-`.seds` extension and select delta or full-image recovery from the BSP layout.
-
-`config/sedsnet.json` is the board-owned schema. `sim/board.json` declares the
-STM32G491 memory limits and UART/CAN/peripheral model. The full test suite adds
-release/OTA builds, long-duration memory probes, framed Pico-Fi traffic, fault
-injection, and linked discovery, synchronization, and bidirectional command/ACK
-validation through the GroundStation path.
-
 
 ## Regenerating with STM32CubeMX
 
