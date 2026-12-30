@@ -37,6 +37,9 @@ uint32_t g_gateway_status_next[2];
 #include "can_bus.h"
 #include "main.h"
 #include "sedsnet_config.h"
+#ifdef TELEMETRY_ENABLED
+#include <seds/corelib.h> /* LOG (docs/corelib.md) */
+#endif
 #ifdef SEDS_ENABLE_COMPACT_PACKET_STORE
 #ifndef GATEWAY_PACKET_ARENA_BYTES
 #define GATEWAY_PACKET_ARENA_BYTES 2048U
@@ -1585,37 +1588,9 @@ uint32_t telemetry_egress_count(void) {
 }
 
 
-static SedsResult log_error_impl_locked(uint8_t queue, const char *fmt, va_list args) {
-  char buf[513];
-
-  if (!fmt) {
-    return SEDS_BAD_ARG;
-  }
-
-  if (!g_router.r && init_telemetry_router() != SEDS_OK) {
-    return SEDS_ERR;
-  }
-
-  const int written = vsnprintf(buf, sizeof(buf), fmt, args);
-  /* vsnprintf reports the untruncated length. Never publish bytes beyond buf. */
-  const size_t len = written < 0 ? 0U :
-      ((size_t)written < sizeof(buf) ? (size_t)written : sizeof(buf) - 1U);
-
-  return seds_router_log_string_ex(g_router.r, SEDS_DT_TELEMETRY_ERROR, buf, len, NULL, queue);
-}
-
-static SedsResult log_error_impl(uint8_t queue, const char *fmt, va_list args) {
-#ifdef TELEMETRY_ENABLED
-  if (!telemetry_router_enter()) return SEDS_BAD_ARG;
-#endif
-  SedsResult result = log_error_impl_locked(queue, fmt, args);
-#ifdef TELEMETRY_ENABLED
-  if (!telemetry_router_leave() && result == SEDS_OK) return SEDS_ERR;
-#endif
-  return result;
-}
-
-
+/* The error log is CoreLib LOG (docs/corelib.md), bound to this board's
+ * router, mutex, stdout and SEDS_DT_TELEMETRY_ERROR by board_corelib_port.h.
+ * These are the board's names for it. */
 SedsResult log_error_asynchronous(const char *fmt, ...) {
 #ifndef TELEMETRY_ENABLED
   (void)fmt;
@@ -1625,7 +1600,7 @@ SedsResult log_error_asynchronous(const char *fmt, ...) {
   SedsResult result;
 
   va_start(args, fmt);
-  result = log_error_impl(1U, fmt, args);
+  result = seds_core_log_error_v(true, fmt, args);
   va_end(args);
   return result;
 #endif
@@ -1640,7 +1615,7 @@ SedsResult log_error_synchronous(const char *fmt, ...) {
   SedsResult result;
 
   va_start(args, fmt);
-  result = log_error_impl(0U, fmt, args);
+  result = seds_core_log_error_v(false, fmt, args);
   va_end(args);
   return result;
 #endif
@@ -1655,7 +1630,7 @@ SedsResult log_error_asyncronous(const char *fmt, ...) {
   SedsResult result;
 
   va_start(args, fmt);
-  result = log_error_impl(1U, fmt, args);
+  result = seds_core_log_error_v(true, fmt, args);
   va_end(args);
   return result;
 #endif
@@ -1670,7 +1645,7 @@ SedsResult log_error_syncronous(const char *fmt, ...) {
   SedsResult result;
 
   va_start(args, fmt);
-  result = log_error_impl(0U, fmt, args);
+  result = seds_core_log_error_v(false, fmt, args);
   va_end(args);
   return result;
 #endif
@@ -1681,20 +1656,8 @@ SedsResult print_telemetry_error(const int32_t error_code) {
   (void)error_code;
   return SEDS_OK;
 #else
-  const int32_t need = seds_error_to_string_len(error_code);
-  if (need <= 0) {
-    return (SedsResult)need;
-  }
-
-  char buf[(size_t)need];
-  SedsResult res = seds_error_to_string(error_code, buf, sizeof(buf));
-  if (res == SEDS_OK) {
-    printf("Error: %s\r\n", buf);
-  } else {
-    (void)log_error_asynchronous("Error: seds_error_to_string failed: %d\r\n", (int)res);
-  }
-
-  return res;
+  /* "Error: <SEDSnet's text>\r\n" on stdout. */
+  return seds_core_print_error(error_code);
 #endif
 }
 

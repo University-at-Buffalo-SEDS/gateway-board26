@@ -8,13 +8,9 @@
 extern "C" {
 #endif
 
-typedef struct {
-  SedsRouter *r;
-  uint8_t created;
-  uint64_t start_time;
-} RouterState;
-
-extern RouterState g_router;
+/* RouterState, g_router and init_telemetry_router() (no HAL dependency, so
+ * CoreLib can be built against them: Core/Inc/board_corelib_port.h). */
+#include "telemetry_router_state.h"
 
 SedsResult tx_send(const uint8_t *bytes, size_t len, void *user);
 
