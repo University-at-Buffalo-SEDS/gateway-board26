@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from native_sdk import prepare_native_sdk
 from router_lifecycle_fixture import MOCK_HEADERS
+from corelib_src import corelib_include
 
 ROOT = Path(__file__).resolve().parents[1]
 # The SDK change that keeps a segment proxy's ordered tail (SEDSnet dev, after 7.0.0).
@@ -36,7 +37,7 @@ class RelayFlightStateBurstTests(unittest.TestCase):
         command = ['cc', '-std=c11', '-DTELEMETRY_ENABLED=1', '-Wall', '-Wextra', '-Werror', '-g',
                    '-fsanitize=address,undefined',
                    '-DCACHE_SOURCE="' + str(ROOT / 'Core/Src/flight_state_cache.c') + '"',
-                   '-I' + str(cls.path), '-I' + str(ROOT / 'Core/Inc'),
+                   '-I' + str(cls.path), '-I' + str(ROOT / 'Core/Inc'), '-I' + str(corelib_include()),
                    '-I' + str(Path(cls.sdk['header']).parent),
                    str(ROOT / 'tests/native/relay_burst.in.c'), cls.sdk['archive'], '-lpthread', '-lm']
         if sys.platform.startswith('linux'):
