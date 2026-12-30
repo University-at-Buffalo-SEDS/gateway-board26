@@ -20,6 +20,8 @@ extern volatile uint32_t g_can_tx_rejected, g_can_tx_high_water;
 extern volatile uint32_t g_gateway_uart_rx_ring_drops;
 extern volatile uint32_t g_power_ltc2990_present, g_power_i2c_retry_delay_ms, g_power_i2c_retries;
 extern volatile uint32_t g_power_i2c_recoveries, g_power_i2c_recovery_failures;
+/* telemetry.c: optional services that failed (0x10 safety types). */
+extern volatile uint32_t g_telemetry_service_faults;
 /* "LTC1" little-endian: words 17..21 are the power-monitor block. */
 #define BOARD_HEALTH_POWER_TAG 0x3143544CU
 
@@ -40,7 +42,10 @@ void board_health_poll(SedsRouter *router)
   uint32_t words[SEDS_CORE_HEALTH_WORDS];
   seds_core_health_begin(words, uptime, BOARD_UPTIME_FREQUENCY_HZ);
   const uint32_t saved = __get_PRIMASK(); __disable_irq();
-  words[5] = g_watchdog_reset_flags; words[6] = g_watchdog_missing_mask;
+  /* Word 6: watchdog missing mask in bits 0..15, failed optional services in
+   * bits 16..23 (0x10 << 16: safety types not declared), as PowerBoard26. */
+  words[5] = g_watchdog_reset_flags;
+  words[6] = (g_watchdog_missing_mask & 0xFFFFU) | ((g_telemetry_service_faults & 0xFFU) << 16U);
 #ifdef TELEMETRY_USE_TLSF
   /* Exact existing occupied-byte counters. Avoid interrupt-disabled heap
    * walks, and do not mislabel occupied headroom as contiguous free space. */

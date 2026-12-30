@@ -11,8 +11,8 @@ manually fanned out.
 
 CMake tracks SEDSNet `main`, using the existing on-disk source when offline,
 and fetches SEDS LaunchCore 4.2 (pinned commit) and SEDS CoreLib 0.1.1
-(pinned commit; the shared BOARD_HEALTH words, stamp accessors and the error
-log, see
+(pinned commit; the shared BOARD_HEALTH words, stamp accessors, the error
+log and the safety-type declaration, see
 [docs/corelib.md](docs/corelib.md)) without submodules. See
 [SEDSnet source selection](docs/sedsnet-source.md).
 LaunchCore derives linker scripts and the boot/OTA layout from
