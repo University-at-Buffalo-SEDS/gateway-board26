@@ -34,7 +34,7 @@ class RelayFlightStateBurstTests(unittest.TestCase):
         for name, contents in MOCK_HEADERS.items():
             (cls.path / name).write_text(contents)
         cls.exe = cls.path / 'relay_burst'
-        command = ['cc', '-std=c11', '-DTELEMETRY_ENABLED=1', '-Wall', '-Wextra', '-Werror', '-g',
+        command = ['cc', '-std=c11', '-DTELEMETRY_ENABLED=1', '-Wall', '-Wextra', '-Werror', '-Wno-attributes', '-g',
                    '-fsanitize=address,undefined',
                    '-DCACHE_SOURCE="' + str(ROOT / 'Core/Src/flight_state_cache.c') + '"',
                    '-I' + str(cls.path), '-I' + str(ROOT / 'Core/Inc'), '-I' + str(corelib_include()),
